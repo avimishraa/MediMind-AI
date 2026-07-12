@@ -1,143 +1,134 @@
 package com.medimind.medimindbackend.service;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
-import java.util.UUID;
-import com.medimind.medimindbackend.utils.JwtUtil;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+
 import com.medimind.medimindbackend.dto.LoginRequest;
 import com.medimind.medimindbackend.dto.RegisterRequest;
 import com.medimind.medimindbackend.model.User;
 import com.medimind.medimindbackend.repository.UserRepository;
-
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.stereotype.Service;
-
-import java.util.HashMap;
-import java.util.Map;
+import com.medimind.medimindbackend.utils.JwtUtil;
 
 @Service
 public class AuthService {
-    private final EmailService emailService;
-    private final UserRepository userRepository;
-    private final JwtUtil jwtUtil;
+        private final EmailService emailService;
+        private final UserRepository userRepository;
+        private final JwtUtil jwtUtil;
 
+        private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    private final BCryptPasswordEncoder passwordEncoder =
-            new BCryptPasswordEncoder();
-
-    public AuthService(EmailService emailService, UserRepository userRepository, JwtUtil jwtUtil) {
-        this.emailService = emailService;
-        this.userRepository = userRepository;
-        this.jwtUtil = jwtUtil;
-    }
-
-    public String register(RegisterRequest request) {
-
-        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
-            return "Email already exists";
+        public AuthService(EmailService emailService, UserRepository userRepository, JwtUtil jwtUtil) {
+                this.emailService = emailService;
+                this.userRepository = userRepository;
+                this.jwtUtil = jwtUtil;
         }
 
-        User user = new User();
+        public String register(RegisterRequest request) {
 
-        user.setName(request.getName());
-        user.setEmail(request.getEmail());
+                if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+                        return "Email already exists";
+                }
 
-        user.setPassword(
-                passwordEncoder.encode(request.getPassword())
-        );
+                User user = new User();
 
-        user.setRole(request.getRole());
+                user.setName(request.getName());
+                user.setEmail(request.getEmail());
 
-        userRepository.save(user);
+                user.setPassword(
+                                passwordEncoder.encode(request.getPassword()));
 
-        return "User Registered Successfully";
-    }
+                user.setRole(request.getRole());
 
-    public Object login(LoginRequest request) {
+                userRepository.save(user);
 
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElse(null);
-
-        if (user == null) {
-            return "User not found";
+                return "User Registered Successfully";
         }
 
-        boolean matched = passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword()
-        );
+        public Object login(LoginRequest request) {
 
-        if (!matched) {
-            return "Invalid Password";
+                User user = userRepository.findByEmail(request.getEmail())
+                                .orElse(null);
+
+                if (user == null) {
+                        return "User not found";
+                }
+
+                boolean matched = passwordEncoder.matches(
+                                request.getPassword(),
+                                user.getPassword());
+
+                if (!matched) {
+                        return "Invalid Password";
+                }
+
+                String token = jwtUtil.generateToken(user.getEmail());
+
+                Map<String, Object> response = new HashMap<>();
+
+                response.put("token", token);
+                response.put("role", user.getRole());
+                response.put("email", user.getEmail());
+                response.put("name", user.getName());
+
+                return response;
         }
 
-        String token = jwtUtil.generateToken(user.getEmail());
+        public ResponseEntity<?> forgotPassword(String email) {
 
-        Map<String, Object> response = new HashMap<>();
+                User user = userRepository.findByEmail(email)
+                                .orElse(null);
 
-        response.put("token", token);
-        response.put("role", user.getRole());
-        response.put("email", user.getEmail());
-        response.put("name", user.getName());
+                if (user == null) {
+                        return ResponseEntity
+                                        .badRequest()
+                                        .body("Email not found");
+                }
 
-        return response;
-    }
-    public ResponseEntity<?> forgotPassword(String email) {
+                String token = UUID.randomUUID().toString();
 
-        User user = userRepository.findByEmail(email)
-                .orElse(null);
+                user.setResetToken(token);
 
-        if (user == null) {
-            return ResponseEntity
-                    .badRequest()
-                    .body("Email not found");
+                userRepository.save(user);
+
+                String resetLink = "https://medimind-ai-frontend.onrender.com/reset-password/" + token;
+
+                emailService.sendEmail(
+                                email,
+                                "Password Reset",
+                                "Click this link to reset password:\n" + resetLink);
+
+                return ResponseEntity.ok(
+                                "Reset link sent to email");
         }
 
-        String token = UUID.randomUUID().toString();
+        public ResponseEntity<?> resetPassword(
+                        String token,
+                        String newPassword) {
 
-        user.setResetToken(token);
+                User user = userRepository
+                                .findByResetToken(token)
+                                .orElse(null);
 
-        userRepository.save(user);
+                if (user == null) {
 
-        String resetLink =
-                "http://localhost:5173/reset-password/" + token;
+                        return ResponseEntity
+                                        .badRequest()
+                                        .body("Invalid token");
+                }
 
-        emailService.sendEmail(
-                email,
-                "Password Reset",
-                "Click this link to reset password:\n" + resetLink
-        );
+                user.setPassword(
+                                passwordEncoder.encode(newPassword));
 
-        return ResponseEntity.ok(
-                "Reset link sent to email"
-        );
-    }
-    public ResponseEntity<?> resetPassword(
-            String token,
-            String newPassword
-    ) {
+                user.setResetToken(null);
 
-        User user = userRepository
-                .findByResetToken(token)
-                .orElse(null);
+                userRepository.save(user);
 
-        if (user == null) {
-
-            return ResponseEntity
-                    .badRequest()
-                    .body("Invalid token");
+                return ResponseEntity.ok(
+                                "Password reset successful");
         }
-
-        user.setPassword(
-                passwordEncoder.encode(newPassword)
-        );
-
-        user.setResetToken(null);
-
-        userRepository.save(user);
-
-        return ResponseEntity.ok(
-                "Password reset successful"
-        );
-    }
 }
