@@ -41,7 +41,7 @@ export default function AIChatCard() {
         try {
 
             const response = await axios.post(
-                "http://localhost:8080/api/ai/chat",
+                 `${import.meta.env.VITE_API_BASE_URL}/api/ai/chat`,
                 {
                     message: userText
                 }

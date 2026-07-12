@@ -66,7 +66,7 @@ console.log(
 );
 
             const response = await fetch(
-                "http://localhost:8080/api/ai/extract-medicines",
+                `${import.meta.env.VITE_API_BASE_URL}/api/ai/extract-medicines`,
                 {
                     method: "POST",
                     headers: {
